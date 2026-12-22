@@ -1,0 +1,85 @@
+# snowdrop
+
+*English version: scroll down to [English](#english).*
+
+Ein kleines Dock für OBS Studio. Bild oder Video draufziehen, und es ist sofort im Stream, über allen Szenen. Klick darauf, und es ist wieder weg. Du musst keine Quellen anlegen und hinterher nichts aufräumen.
+
+## Was es kann
+
+- Dateien vom Rechner reinziehen, Bilder auch direkt aus dem Browser
+- Position und Größe einmal festlegen, danach gelten sie immer
+- Sofort live, oder auf Wunsch erst nach einem Klick
+- Videos verschwinden am Ende von selbst oder laufen in Schleife
+- Videos bekommen einen eigenen Kanal im Audiomixer, solange sie laufen, mit einstellbarer Standard-Lautstärke
+- Deutsch und Englisch
+
+## Was aus dem Browser geht
+
+| Geht | Geht nicht |
+| --- | --- |
+| Bilder auf Webseiten (PNG, JPG, GIF, WebP, AVIF) | YouTube, Twitch, TikTok und ähnliche Videoseiten |
+| Google-Bildersuche | SVG-Grafiken |
+| Direkte Links zu Bild- und Videodateien (MP4, WebM), bis 500 MB | Bilder, für die man angemeldet sein muss |
+
+Wenn etwas nicht geht: speichern und die Datei reinziehen. Für YouTube nimmst du eine Browserquelle.
+
+## Einrichten
+
+Du brauchst OBS Studio 33.0.1 oder neuer.
+
+**Windows:** ZIP entpacken und den Ordner `snowdrop` nach `C:\ProgramData\obs-studio\plugins` verschieben. OBS nicht als Administrator starten, sonst blockiert Windows das Reinziehen.
+
+**Mac (ab macOS 13, Intel und Apple Silicon):** ZIP entpacken und `snowdrop.plugin` nach `~/Library/Application Support/obs-studio/plugins` verschieben. Das Plugin ist nicht von Apple signiert. Erlaube es deshalb beim ersten Start unter Systemeinstellungen > Datenschutz & Sicherheit und starte OBS neu. Auf Apple Silicon ist es noch nicht getestet, Rückmeldungen sind willkommen.
+
+Danach OBS starten und im Menü „Docks“ **snowdrop** einschalten.
+
+## Selbst bauen
+
+Grundlage ist [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate). `build.ps1` baut für Windows, `build-mac.ps1` baut mit Zig unter Windows für den Mac. Beide erwarten das OBS-SDK und die Abhängigkeiten in `C:\obs-build`.
+
+## Lizenz
+
+GPL-2.0-or-later, siehe [LICENSE](LICENSE).
+
+---
+
+## English
+
+A small dock for OBS Studio. Drop an image or video on it and it is on stream right away, above all scenes. Click it and it is gone. No sources to create, nothing to clean up afterwards.
+
+### Features
+
+- Drop files from your computer, or images straight from the browser
+- Position and size are set once and then always apply
+- Goes live immediately, or only after a click if you prefer
+- Videos disappear when they end, or loop
+- Videos get their own channel in the audio mixer while they play, with an adjustable default volume
+- German and English, following the language of OBS
+
+### What works from the browser
+
+| Works | Does not work |
+| --- | --- |
+| Images on web pages (PNG, JPG, GIF, WebP, AVIF) | YouTube, Twitch, TikTok and similar video sites |
+| Google image search | SVG graphics |
+| Direct links to image and video files (MP4, WebM), up to 500 MB | Images that need a login |
+
+If something does not work, save it and drop the file. For YouTube, use a browser source.
+
+### Install
+
+Needs OBS Studio 33.0.1 or newer.
+
+**Windows:** Unzip and move the folder `snowdrop` to `C:\ProgramData\obs-studio\plugins`. Do not run OBS as administrator, Windows blocks drag and drop then.
+
+**macOS 13 or newer (Intel and Apple Silicon):** Unzip and move `snowdrop.plugin` to `~/Library/Application Support/obs-studio/plugins`. The plugin is not signed by Apple, so allow it once under System Settings > Privacy & Security and restart OBS. Not tested on Apple Silicon yet, feedback is welcome.
+
+Then start OBS and turn on **snowdrop** in the Docks menu.
+
+### Building
+
+Based on [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate). `build.ps1` builds for Windows, `build-mac.ps1` cross-compiles for macOS on Windows using Zig. Both expect the OBS SDK and dependencies in `C:\obs-build`.
+
+### License
+
+GPL-2.0-or-later, see [LICENSE](LICENSE).
