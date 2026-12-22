@@ -11,7 +11,7 @@ Ein kleines Dock für OBS Studio. Bild oder Video draufziehen, und es ist sofort
 - Sofort live, oder auf Wunsch erst nach einem Klick
 - Videos verschwinden am Ende von selbst oder laufen in Schleife
 - Videos bekommen einen eigenen Kanal im Audiomixer, solange sie laufen, mit einstellbarer Standard-Lautstärke
-- Deutsch und Englisch
+- Elf Sprachen, passend zur Sprache von OBS: Deutsch, Englisch, Spanisch, Französisch, Portugiesisch, Italienisch, Polnisch, Russisch, Japanisch, Chinesisch und Koreanisch
 
 ## Was aus dem Browser geht
 
@@ -54,7 +54,7 @@ A small dock for OBS Studio. Drop an image or video on it and it is on stream ri
 - Goes live immediately, or only after a click if you prefer
 - Videos disappear when they end, or loop
 - Videos get their own channel in the audio mixer while they play, with an adjustable default volume
-- German and English, following the language of OBS
+- Eleven languages, following the language of OBS: German, English, Spanish, French, Portuguese, Italian, Polish, Russian, Japanese, Chinese and Korean
 
 ### What works from the browser
 
