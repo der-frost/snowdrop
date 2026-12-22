@@ -11,6 +11,7 @@ Ein kleines Dock für OBS Studio. Bild oder Video draufziehen, und es ist sofort
 - Sofort live, oder auf Wunsch erst nach einem Klick
 - Videos verschwinden am Ende von selbst oder laufen in Schleife
 - Videos bekommen einen eigenen Kanal im Audiomixer, solange sie laufen, mit einstellbarer Standard-Lautstärke
+- Hinweis im Dock, wenn es eine neue Version gibt. Dafür fragt das Plugin beim Start von OBS einmal bei GitHub nach, das lässt sich in den Einstellungen abschalten
 - Elf Sprachen, passend zur Sprache von OBS: Deutsch, Englisch, Spanisch, Französisch, Portugiesisch, Italienisch, Polnisch, Russisch, Japanisch, Chinesisch und Koreanisch
 
 ## Was aus dem Browser geht
@@ -31,11 +32,13 @@ Du brauchst OBS Studio 33.0.1 oder neuer.
 
 **Mac (ab macOS 13, Intel und Apple Silicon):** ZIP entpacken und `snowdrop.plugin` nach `~/Library/Application Support/obs-studio/plugins` verschieben. Das Plugin ist nicht von Apple signiert. Erlaube es deshalb beim ersten Start unter Systemeinstellungen > Datenschutz & Sicherheit und starte OBS neu. Auf Apple Silicon ist es noch nicht getestet, Rückmeldungen sind willkommen.
 
+**Linux (Arch und ähnlich aktuelle Systeme):** Archiv entpacken und den Ordner `snowdrop` nach `~/.config/obs-studio/plugins` verschieben. Bisher nur automatisch getestet, Rückmeldungen sind willkommen. Auf Systemen mit älteren Bibliotheken wie Ubuntu läuft die fertige Version wahrscheinlich nicht, und für OBS als Flatpak ist sie nicht gedacht. Dort hilft nur, selbst zu bauen.
+
 Danach OBS starten und im Menü „Docks“ **snowdrop** einschalten.
 
 ## Selbst bauen
 
-Grundlage ist [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate). `build.ps1` baut für Windows, `build-mac.ps1` baut mit Zig unter Windows für den Mac. Beide erwarten das OBS-SDK und die Abhängigkeiten in `C:\obs-build`.
+Grundlage ist [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate). `build.ps1` baut für Windows, `build-mac.ps1` baut mit Zig unter Windows für den Mac. Beide erwarten das OBS-SDK und die Abhängigkeiten in `C:\obs-build`. Unter Linux baut `bash build-linux.sh` gegen das installierte OBS, mit `--install` richtet es das Plugin gleich ein.
 
 ## Lizenz
 
@@ -54,6 +57,7 @@ A small dock for OBS Studio. Drop an image or video on it and it is on stream ri
 - Goes live immediately, or only after a click if you prefer
 - Videos disappear when they end, or loop
 - Videos get their own channel in the audio mixer while they play, with an adjustable default volume
+- A note in the dock when there is a new version. For this the plugin asks GitHub once when OBS starts, you can turn it off in the settings
 - Eleven languages, following the language of OBS: German, English, Spanish, French, Portuguese, Italian, Polish, Russian, Japanese, Chinese and Korean
 
 ### What works from the browser
@@ -74,11 +78,13 @@ Needs OBS Studio 33.0.1 or newer.
 
 **macOS 13 or newer (Intel and Apple Silicon):** Unzip and move `snowdrop.plugin` to `~/Library/Application Support/obs-studio/plugins`. The plugin is not signed by Apple, so allow it once under System Settings > Privacy & Security and restart OBS. Not tested on Apple Silicon yet, feedback is welcome.
 
+**Linux (Arch and similarly up-to-date systems):** Unpack and move the folder `snowdrop` to `~/.config/obs-studio/plugins`. Only tested automatically so far, feedback is welcome. The ready-made build will probably not run on systems with older libraries such as Ubuntu, and it is not meant for the Flatpak version of OBS. You have to build it yourself there.
+
 Then start OBS and turn on **snowdrop** in the Docks menu.
 
 ### Building
 
-Based on [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate). `build.ps1` builds for Windows, `build-mac.ps1` cross-compiles for macOS on Windows using Zig. Both expect the OBS SDK and dependencies in `C:\obs-build`.
+Based on [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate). `build.ps1` builds for Windows, `build-mac.ps1` cross-compiles for macOS on Windows using Zig. Both expect the OBS SDK and dependencies in `C:\obs-build`. On Linux, `bash build-linux.sh` builds against the installed OBS, `--install` also sets up the plugin.
 
 ### License
 

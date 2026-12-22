@@ -3,6 +3,7 @@
 #include "downloader.hpp"
 #include "overlay.hpp"
 #include "settings.hpp"
+#include "update-check.hpp"
 
 #include <QPixmap>
 #include <QString>
@@ -10,6 +11,7 @@
 
 class QAction;
 class QMimeData;
+class QPushButton;
 class QTimer;
 
 // Die eigentliche Ablagefläche.
@@ -84,6 +86,8 @@ private:
 	void editPosition();
 	void editVolume();
 	void updateVolumeText();
+	void checkForUpdates();
+	void showUpdate(const QString &version);
 	void buildMenu(class QMenu *menu);
 
 	Settings settings;
@@ -92,6 +96,8 @@ private:
 	QTimer *pictureCheck;
 	QAction *volumeAction = nullptr;
 	Downloader *downloader;
+	UpdateCheck *updates;
+	QPushButton *updateButton;
 	QString filePath;
 	QString fileName;
 	QPixmap preview;

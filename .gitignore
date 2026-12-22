@@ -10,6 +10,7 @@
 !/tools
 !build.ps1
 !build-mac.ps1
+!build-linux.sh
 !.clang-format
 !.gersemirc
 !.gitignore

@@ -35,6 +35,7 @@ void Settings::load()
 	obs_data_set_default_bool(data, "loop_videos", defaults.loopVideos);
 	obs_data_set_default_int(data, "audio_mode", (int)defaults.audioMode);
 	obs_data_set_default_double(data, "volume_db", defaults.volumeDb);
+	obs_data_set_default_bool(data, "check_updates", defaults.checkUpdates);
 
 	// Auch bei kaputten Werten muss das Bild auf der Fläche liegen.
 	rect.w = std::clamp(obs_data_get_double(data, "w"), MIN_SIZE, 1.0);
@@ -45,6 +46,7 @@ void Settings::load()
 	loopVideos = obs_data_get_bool(data, "loop_videos");
 	audioMode = (AudioMode)std::clamp((int)obs_data_get_int(data, "audio_mode"), 0, 2);
 	volumeDb = std::clamp(obs_data_get_double(data, "volume_db"), MIN_DB, MAX_DB);
+	checkUpdates = obs_data_get_bool(data, "check_updates");
 }
 
 bool Settings::save() const
@@ -63,6 +65,7 @@ bool Settings::save() const
 	obs_data_set_bool(data, "loop_videos", loopVideos);
 	obs_data_set_int(data, "audio_mode", (int)audioMode);
 	obs_data_set_double(data, "volume_db", volumeDb);
+	obs_data_set_bool(data, "check_updates", checkUpdates);
 
 	if (os_mkdirs(dir) == MKDIR_ERROR || !obs_data_save_json_safe(data, path, "tmp", "bak")) {
 		obs_log(LOG_ERROR, "settings could not be saved");

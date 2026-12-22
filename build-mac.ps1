@@ -22,7 +22,7 @@ $support = [IO.File]::ReadAllText("$src\plugin-support.c.in")
 $support = $support.Replace('@CMAKE_PROJECT_NAME@', $name).Replace('@CMAKE_PROJECT_VERSION@', $version)
 [IO.File]::WriteAllText("$out\gen\plugin-support.c", $support, $utf8)
 [IO.File]::WriteAllText("$out\gen\obsconfig.h", "#pragma once`n#define OBS_RELEASE_CANDIDATE 0`n#define OBS_BETA 0`n", $utf8)
-foreach ($h in 'downloader', 'drop-dock', 'position-dialog') {
+foreach ($h in 'downloader', 'drop-dock', 'position-dialog', 'update-check') {
     & "$root\qt6\bin\moc.exe" -D__APPLE__ -DQ_OS_MACOS "$src\$h.hpp" -o "$out\gen\moc_$h.cpp"
     if ($LASTEXITCODE -ne 0) { throw "moc fehlgeschlagen: $h" }
 }

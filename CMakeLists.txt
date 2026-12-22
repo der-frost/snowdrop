@@ -39,6 +39,7 @@ target_sources(
     src/downloader.hpp
     src/drop-dock.cpp
     src/drop-dock.hpp
+    src/http.hpp
     src/overlay.cpp
     src/overlay.hpp
     src/plugin-main.cpp
@@ -46,6 +47,8 @@ target_sources(
     src/position-dialog.hpp
     src/settings.cpp
     src/settings.hpp
+    src/update-check.cpp
+    src/update-check.hpp
 )
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})

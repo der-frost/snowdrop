@@ -1,10 +1,8 @@
 #include "downloader.hpp"
+#include "http.hpp"
 
 #include <plugin-support.h>
 #include <obs-module.h>
-
-#define CURL_DISABLE_DEPRECATION
-#include <curl/curl.h>
 
 #include <QDir>
 #include <QFile>
@@ -293,28 +291,13 @@ bool Downloader::fetch(Job &job, const QString &url, const QString &, Transfer &
 	curl_slist *headers = curl_slist_append(
 		nullptr, "Accept: image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,*/*;q=0.5");
 
-	curl_easy_setopt(curl, CURLOPT_URL, address.constData());
-	curl_easy_setopt(curl, CURLOPT_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
-	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
-	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-	curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 10L);
-	curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
-	curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
-	curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
-	curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 20L);
-	curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (compatible; OBS plugin)");
+	setupRequest(curl, address.constData());
 	curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
 	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, Transfer::onData);
 	curl_easy_setopt(curl, CURLOPT_WRITEDATA, &transfer);
 	curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
 	curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, Transfer::onProgress);
 	curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &transfer);
-#ifdef _WIN32
-	// Wie OBS selbst: Zertifikate prüfen, aber nicht scheitern, wenn die
-	// Sperrliste gerade nicht erreichbar ist.
-	curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_REVOKE_BEST_EFFORT);
-#endif
 
 	CURLcode code = curl_easy_perform(curl);
 	// Dateien, die kürzer sind als der geprüfte Anfang

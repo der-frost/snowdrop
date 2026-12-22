@@ -5,6 +5,7 @@
 #include <plugin-support.h>
 
 #include <QActionGroup>
+#include <QDesktopServices>
 #include <QDragEnterEvent>
 #include <QFileInfo>
 #include <QImageReader>
@@ -14,6 +15,7 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPushButton>
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
@@ -22,6 +24,7 @@
 namespace {
 constexpr int PREVIEW_SIZE = 480;
 constexpr int PICTURE_CHECK_MS = 3000;
+constexpr int UPDATE_DELAY_MS = 5000; // OBS erst in Ruhe starten lassen
 
 QString text(const char *key)
 {
@@ -211,6 +214,16 @@ DropDock::DropDock(QWidget *parent)
 	connect(downloader, &Downloader::failed, this, &DropDock::onDownloadFailed);
 	connect(area, &DropArea::clicked, this, &DropDock::onClick);
 
+	updates = new UpdateCheck(this);
+	connect(updates, &UpdateCheck::available, this, &DropDock::showUpdate);
+	updateButton = new QPushButton(this);
+	updateButton->setObjectName("updateButton");
+	// Der Text darf das Dock nicht breiter machen.
+	updateButton->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+	updateButton->hide();
+	connect(updateButton, &QPushButton::clicked, this, [] { QDesktopServices::openUrl(QUrl(UpdateCheck::PAGE)); });
+	QTimer::singleShot(UPDATE_DELAY_MS, this, &DropDock::checkForUpdates);
+
 	auto *button = new QToolButton(this);
 	button->setText(text("Menu.Button"));
 	button->setPopupMode(QToolButton::InstantPopup);
@@ -229,6 +242,7 @@ DropDock::DropDock(QWidget *parent)
 	layout->setContentsMargins(4, 4, 4, 4);
 	layout->addWidget(area, 1);
 	layout->addWidget(button);
+	layout->addWidget(updateButton);
 
 	refresh();
 }
@@ -440,6 +454,25 @@ void DropDock::updateVolumeText()
 	volumeAction->setText(text("Menu.Volume").arg(QLocale().toString(settings.volumeDb, 'f', 1)));
 }
 
+void DropDock::checkForUpdates()
+{
+	if (!settings.checkUpdates)
+		return;
+
+	QString address = UpdateCheck::API;
+	updates->start(address, PLUGIN_VERSION);
+}
+
+void DropDock::showUpdate(const QString &version)
+{
+	// Kann eintreffen, nachdem die Suche abgeschaltet wurde.
+	if (!settings.checkUpdates)
+		return;
+	updateButton->setText(text("Update.Available").arg(version));
+	updateButton->setToolTip(UpdateCheck::PAGE);
+	updateButton->show();
+}
+
 void DropDock::buildMenu(QMenu *menu)
 {
 	menu->addAction(text("Menu.Position"), this, &DropDock::editPosition);
@@ -485,4 +518,17 @@ void DropDock::buildMenu(QMenu *menu)
 			overlay.setAudioMode(mode);
 		});
 	}
+
+	menu->addSeparator();
+	auto *search = menu->addAction(text("Menu.Updates"));
+	search->setCheckable(true);
+	search->setChecked(settings.checkUpdates);
+	connect(search, &QAction::toggled, this, [this](bool on) {
+		settings.checkUpdates = on;
+		settings.save();
+		if (on)
+			checkForUpdates();
+		else
+			updateButton->hide();
+	});
 }
