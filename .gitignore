@@ -6,10 +6,12 @@
 !/build-aux
 !/cmake
 !/data
+!/docs
 !/src
 !/tools
 !build.ps1
 !build-mac.ps1
+!build-mac.sh
 !build-linux.sh
 !.clang-format
 !.gersemirc

@@ -4,6 +4,8 @@
 
 Ein kleines Dock für OBS Studio. Bild oder Video draufziehen, und es ist sofort im Stream, über allen Szenen. Klick darauf, und es ist wieder weg. Du musst keine Quellen anlegen und hinterher nichts aufräumen.
 
+<img src="docs/demo.webp" width="560" alt="Ein Bild und ein Video werden aufs Dock gezogen und erscheinen sofort im Stream">
+
 ## Was es kann
 
 - Dateien vom Rechner reinziehen, Bilder auch direkt aus dem Browser
@@ -38,7 +40,14 @@ Danach OBS starten und im Menü „Docks“ **snowdrop** einschalten.
 
 ## Selbst bauen
 
-Grundlage ist [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate). `build.ps1` baut für Windows, `build-mac.ps1` baut mit Zig unter Windows für den Mac. Beide erwarten das OBS-SDK und die Abhängigkeiten in `C:\obs-build`. Unter Linux baut `bash build-linux.sh` gegen das installierte OBS, mit `--install` richtet es das Plugin gleich ein.
+Grundlage ist [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate).
+
+- **Mac:** `bash build-mac.sh` baut gegen das installierte OBS. Nötig sind Apples Kommandozeilen-Werkzeuge (`xcode-select --install`). Header von OBS und Qt lädt das Skript beim ersten Mal selbst herunter. Auf einem echten Mac ist das Skript noch nicht gelaufen. Wenn etwas nicht klappt, bitte als [Issue](https://github.com/der-frost/snowdrop/issues) melden.
+- **Linux:** `bash build-linux.sh` baut gegen das installierte OBS. Welche Pakete nötig sind, steht oben im Skript.
+- **Windows:** `build.ps1`, erwartet das OBS-SDK und die Abhängigkeiten in `C:\obs-build`.
+- **Mac-Version unter Windows bauen:** `build-mac.ps1` mit Zig, für Intel und Apple Silicon zusammen.
+
+Auf Mac und Linux richtet `--install` das Plugin gleich ein.
 
 ## Lizenz
 
@@ -49,6 +58,8 @@ GPL-2.0-or-later, siehe [LICENSE](LICENSE).
 ## English
 
 A small dock for OBS Studio. Drop an image or video on it and it is on stream right away, above all scenes. Click it and it is gone. No sources to create, nothing to clean up afterwards.
+
+<img src="docs/demo.webp" width="560" alt="An image and a video are dropped on the dock and appear on stream right away">
 
 ### Features
 
@@ -84,7 +95,14 @@ Then start OBS and turn on **snowdrop** in the Docks menu.
 
 ### Building
 
-Based on [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate). `build.ps1` builds for Windows, `build-mac.ps1` cross-compiles for macOS on Windows using Zig. Both expect the OBS SDK and dependencies in `C:\obs-build`. On Linux, `bash build-linux.sh` builds against the installed OBS, `--install` also sets up the plugin.
+Based on [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate).
+
+- **macOS:** `bash build-mac.sh` builds against the installed OBS. It needs Apple's command line tools (`xcode-select --install`). The script downloads the OBS and Qt headers on the first run. It has not been run on a real Mac yet. If something fails, please open an [issue](https://github.com/der-frost/snowdrop/issues).
+- **Linux:** `bash build-linux.sh` builds against the installed OBS. The packages it needs are listed at the top of the script.
+- **Windows:** `build.ps1`, expects the OBS SDK and dependencies in `C:\obs-build`.
+- **Building the macOS version on Windows:** `build-mac.ps1` with Zig, for Intel and Apple Silicon in one file.
+
+On macOS and Linux, `--install` also sets up the plugin.
 
 ### License
 

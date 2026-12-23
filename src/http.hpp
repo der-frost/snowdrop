@@ -19,7 +19,9 @@ inline void setupRequest(CURL *curl, const char *address)
 	curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (compatible; OBS plugin)");
 	// Beim Aufräumen nicht auf hängende Namensabfragen warten. Sonst bleibt
 	// bei gestörtem DNS der Download stehen und OBS lässt sich nicht beenden.
+#if LIBCURL_VERSION_NUM >= 0x075700
 	curl_easy_setopt(curl, CURLOPT_QUICK_EXIT, 1L);
+#endif
 #ifdef _WIN32
 	// Wie OBS selbst: Zertifikate prüfen, aber nicht scheitern, wenn die
 	// Sperrliste gerade nicht erreichbar ist.
