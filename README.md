@@ -42,7 +42,7 @@ Danach OBS starten und im Menü „Docks“ **snowdrop** einschalten.
 
 Grundlage ist [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate).
 
-- **Mac:** `bash build-mac.sh` baut gegen das installierte OBS. Nötig sind Apples Kommandozeilen-Werkzeuge (`xcode-select --install`). Header von OBS und Qt lädt das Skript beim ersten Mal selbst herunter. Auf einem echten Mac ist das Skript noch nicht gelaufen. Wenn etwas nicht klappt, bitte als [Issue](https://github.com/der-frost/snowdrop/issues) melden.
+- **Mac:** `bash build-mac.sh` baut gegen das installierte OBS. Nötig sind Apples Kommandozeilen-Werkzeuge (`xcode-select --install`). Header von OBS und Qt lädt das Skript beim ersten Mal selbst herunter. Auf einem Intel-Mac klappt das, auf Apple Silicon ist es noch nicht getestet. Wenn etwas nicht klappt, bitte als [Issue](https://github.com/der-frost/snowdrop/issues) melden.
 - **Linux:** `bash build-linux.sh` baut gegen das installierte OBS. Welche Pakete nötig sind, steht oben im Skript.
 - **Windows:** `build.ps1`, erwartet das OBS-SDK und die Abhängigkeiten in `C:\obs-build`.
 - **Mac-Version unter Windows bauen:** `build-mac.ps1` mit Zig, für Intel und Apple Silicon zusammen.
@@ -97,7 +97,7 @@ Then start OBS and turn on **snowdrop** in the Docks menu.
 
 Based on [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate).
 
-- **macOS:** `bash build-mac.sh` builds against the installed OBS. It needs Apple's command line tools (`xcode-select --install`). The script downloads the OBS and Qt headers on the first run. It has not been run on a real Mac yet. If something fails, please open an [issue](https://github.com/der-frost/snowdrop/issues).
+- **macOS:** `bash build-mac.sh` builds against the installed OBS. It needs Apple's command line tools (`xcode-select --install`). The script downloads the OBS and Qt headers on the first run. This works on an Intel Mac and has not been tested on Apple Silicon yet. If something fails, please open an [issue](https://github.com/der-frost/snowdrop/issues).
 - **Linux:** `bash build-linux.sh` builds against the installed OBS. The packages it needs are listed at the top of the script.
 - **Windows:** `build.ps1`, expects the OBS SDK and dependencies in `C:\obs-build`.
 - **Building the macOS version on Windows:** `build-mac.ps1` with Zig, for Intel and Apple Silicon in one file.
