@@ -11,7 +11,7 @@
 # Die fertige Datei für Intel und Apple Silicon zusammen baut build-mac.ps1.
 set -euo pipefail
 root=$(cd "$(dirname "$0")" && pwd)
-work=${SNOWDROP_BUILD_DIR:-$HOME/Library/Caches/snowdrop-build}
+work=${SNOWDROP_BUILD_DIR:-$HOME/Library/Caches}/snowdrop-build
 app="${OBS_APP:-/Applications/OBS.app}/Contents/Frameworks"
 arch=$(uname -m)
 mode=${1:-}

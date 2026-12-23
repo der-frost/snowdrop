@@ -188,7 +188,13 @@ PositionDialog::PositionDialog(QSize canvas_, const OverlayRect &rect, QWidget *
 		box->setSuffix(" px");
 		fields->addWidget(new QLabel(text(key), this));
 		fields->addWidget(box);
-		connect(box, &QSpinBox::valueChanged, this, &PositionDialog::readFields);
+		connect(box, &QSpinBox::valueChanged, this, [this, box](int value) {
+			if (box == w)
+				wanted.setWidth(value);
+			else if (box == h)
+				wanted.setHeight(value);
+			readFields();
+		});
 		return box;
 	};
 	{
@@ -219,6 +225,12 @@ PositionDialog::PositionDialog(QSize canvas_, const OverlayRect &rect, QWidget *
 
 void PositionDialog::showFrame(const QRectF &frame)
 {
+	wanted = QSize(qRound(frame.width()), qRound(frame.height()));
+	fillFields(frame);
+}
+
+void PositionDialog::fillFields(const QRectF &frame)
+{
 	const QSignalBlocker bx(x), by(y), bw(w), bh(h);
 	x->setValue(qRound(frame.x()));
 	y->setValue(qRound(frame.y()));
@@ -232,11 +244,14 @@ void PositionDialog::readFields()
 		return;
 
 	// Position hat Vorrang, die Größe wird auf den Rest der Fläche begrenzt.
+	// Rückt der Rahmen zurück, bekommt er seine eingestellte Größe wieder.
 	const int px = x->value();
 	const int py = y->value();
-	const QRectF frame(px, py, std::min(w->value(), canvas.width() - px), std::min(h->value(), canvas.height() - py));
+	const QRectF frame(px, py, std::min(wanted.width(), canvas.width() - px),
+			   std::min(wanted.height(), canvas.height() - py));
+	const QSignalBlocker blocker(view);
 	view->setFrame(frame);
-	showFrame(frame);
+	fillFields(frame);
 }
 
 OverlayRect PositionDialog::rect() const

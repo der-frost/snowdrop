@@ -21,9 +21,13 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace {
 constexpr int PREVIEW_SIZE = 480;
 constexpr int PICTURE_CHECK_MS = 3000;
+constexpr int VIDEO_PICTURE_CHECKS = 7; // Videos von langsamen Laufwerken brauchen länger
+constexpr int RELEASE_DELAY_MS = 1000;
 constexpr int UPDATE_DELAY_MS = 5000; // OBS erst in Ruhe starten lassen
 
 QString text(const char *key)
@@ -49,6 +53,8 @@ DropArea::DropArea(QWidget *parent) : QWidget(parent)
 	setAcceptDrops(true);
 	setMinimumSize(120, 80);
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+	// Sonst öffnet der Rechtsklick das Dock-Menü von OBS.
+	setContextMenuPolicy(Qt::PreventContextMenu);
 }
 
 void DropArea::setContent(State state_, const QString &name_, const QPixmap &preview_)
@@ -58,6 +64,7 @@ void DropArea::setContent(State state_, const QString &name_, const QPixmap &pre
 	preview = preview_;
 	message.clear();
 	setCursor(state == State::Empty ? Qt::ArrowCursor : Qt::PointingHandCursor);
+	setToolTip(state == State::Empty ? QString() : text("Dock.Clear"));
 	update();
 }
 
@@ -115,17 +122,17 @@ void DropArea::dropEvent(QDropEvent *event)
 
 void DropArea::mousePressEvent(QMouseEvent *event)
 {
-	pressed = event->button() == Qt::LeftButton;
+	pressed = event->button();
 }
 
 void DropArea::mouseReleaseEvent(QMouseEvent *event)
 {
-	if (event->button() != Qt::LeftButton)
-		return;
-	const bool hit = pressed && rect().contains(event->position().toPoint());
-	pressed = false;
-	if (hit)
+	const bool hit = event->button() == pressed && rect().contains(event->position().toPoint());
+	pressed = Qt::NoButton;
+	if (hit && event->button() == Qt::LeftButton)
 		emit clicked();
+	else if (hit && event->button() == Qt::RightButton)
+		emit rightClicked();
 }
 
 void DropArea::paintEvent(QPaintEvent *)
@@ -141,7 +148,7 @@ void DropArea::paintEvent(QPaintEvent *)
 	QColor border = palette().color(QPalette::Disabled, QPalette::WindowText);
 	if (hovering)
 		border = accent;
-	else if (state == State::Live)
+	else if (state == State::Live || state == State::Next)
 		border = live;
 	else if (state == State::Ready)
 		border = ready;
@@ -160,12 +167,19 @@ void DropArea::paintEvent(QPaintEvent *)
 		return;
 	}
 
-	const QRect head(inner.left(), inner.top(), inner.width(), line);
+	// In einem schmalen Dock braucht die Überschrift mehrere Zeilen.
+	const int wrapped = Qt::AlignCenter | Qt::TextWordWrap;
+	const QString title = text(state == State::Live   ? "Dock.Live"
+				   : state == State::Next ? "Dock.Next"
+							  : "Dock.Ready");
+	const int titleHeight = qMin(fontMetrics().boundingRect(QRect(0, 0, inner.width(), 1000), wrapped, title).height(),
+				     qMax(line, inner.height() / 2));
+	const QRect head(inner.left(), inner.top(), inner.width(), titleHeight);
 	const QRect foot(inner.left(), inner.bottom() - line + 1, inner.width(), line);
-	const QRect middle = inner.adjusted(0, line + 4, 0, -(line + 4));
+	const QRect middle = inner.adjusted(0, titleHeight + 4, 0, -(line + 4));
 
 	p.setPen(state == State::Live ? live : ready);
-	p.drawText(head, Qt::AlignCenter, text(state == State::Live ? "Dock.Live" : "Dock.Ready"));
+	p.drawText(head, wrapped, title);
 	p.setPen(palette().color(QPalette::WindowText));
 
 	const QString shown = fontMetrics().elidedText(name, Qt::ElideMiddle, inner.width());
@@ -186,22 +200,18 @@ void DropArea::paintEvent(QPaintEvent *)
 /* ------------------------------------------------------------------------- */
 
 DropDock::DropDock(QWidget *parent)
-	: QWidget(parent),
-	  overlay([this](OBSWeakSource ended) {
-		  // Kommt aus einem OBS-Thread, deshalb in den UI-Thread wechseln.
-		  QMetaObject::invokeMethod(
-			  this,
-			  [this, ended] {
-				  if (overlay.isCurrent(ended))
-					  unload();
-			  },
-			  Qt::QueuedConnection);
-	  })
+	: QWidget(parent)
 {
 	settings.load();
-	overlay.setRect(settings.rect);
-	overlay.setAudioMode(settings.audioMode);
-	overlay.setVolume(settings.volumeDb);
+
+	// Nach einem Wechsel der Auflösung sitzt der Rahmen woanders.
+	videoReset.Connect(
+		obs_get_signal_handler(), "video_reset",
+		[](void *data, calldata_t *) {
+			auto *self = static_cast<DropDock *>(data);
+			QMetaObject::invokeMethod(self, [self] { self->applyRect(); }, Qt::QueuedConnection);
+		},
+		this);
 
 	area = new DropArea(this);
 	connect(area, &DropArea::fileDropped, this, &DropDock::openFile);
@@ -213,6 +223,7 @@ DropDock::DropDock(QWidget *parent)
 	connect(downloader, &Downloader::finished, this, &DropDock::open);
 	connect(downloader, &Downloader::failed, this, &DropDock::onDownloadFailed);
 	connect(area, &DropArea::clicked, this, &DropDock::onClick);
+	connect(area, &DropArea::rightClicked, this, &DropDock::clear);
 
 	updates = new UpdateCheck(this);
 	connect(updates, &UpdateCheck::available, this, &DropDock::showUpdate);
@@ -249,7 +260,55 @@ DropDock::DropDock(QWidget *parent)
 
 DropDock::~DropDock()
 {
-	overlay.clear();
+	shutdown();
+}
+
+std::unique_ptr<Overlay> DropDock::createOverlay()
+{
+	auto overlay = std::make_unique<Overlay>([this](OBSWeakSource ended) {
+		// Kommt aus einem OBS-Thread, deshalb in den UI-Thread wechseln.
+		QMetaObject::invokeMethod(this, [this, ended] { onEnded(ended); }, Qt::QueuedConnection);
+	});
+	overlay->setRect(settings.rect);
+	overlay->setAudioMode(settings.audioMode);
+	overlay->setVolume(settings.volumeDb);
+	return overlay;
+}
+
+// Nimmt die Datei sofort vom Stream, gibt sie aber erst später frei: Der
+// Audiomixer von OBS fragt kurz danach noch einmal nach der Quelle.
+void DropDock::retire(Entry &entry)
+{
+	if (entry.overlay) {
+		entry.overlay->hide();
+		const Overlay *old = entry.overlay.get();
+		retired.push_back(std::move(entry.overlay));
+		QTimer::singleShot(RELEASE_DELAY_MS, this, [this, old] {
+			retired.erase(std::remove_if(retired.begin(), retired.end(),
+						     [old](const auto &item) { return item.get() == old; }),
+				      retired.end());
+		});
+	}
+	entry = {};
+}
+
+void DropDock::applyRect()
+{
+	for (Entry *entry : {&shown, &waiting}) {
+		if (entry->overlay)
+			entry->overlay->setRect(settings.rect);
+	}
+}
+
+// Diese Dateien darf der Downloader beim Aufräumen nicht löschen.
+QStringList DropDock::filesInUse() const
+{
+	QStringList files;
+	for (const Entry *entry : {&shown, &waiting}) {
+		if (entry->overlay)
+			files.append(entry->path);
+	}
+	return files;
 }
 
 MediaKind DropDock::kindOf(const QString &path)
@@ -300,15 +359,14 @@ void DropDock::openFile(const QString &path)
 // Was gerade live ist, bleibt stehen, bis der Download fertig ist.
 void DropDock::openAddresses(const QStringList &urls)
 {
-	downloader->start(urls, overlay.isLoaded() ? filePath : QString());
+	downloader->start(urls, filesInUse());
 	onProgress(-1);
 }
 
 void DropDock::openImage(const QImage &image)
 {
 	downloader->abort();
-	const QString path =
-		image.isNull() ? QString() : downloader->saveImage(image, overlay.isLoaded() ? filePath : QString());
+	const QString path = image.isNull() ? QString() : downloader->saveImage(image, filesInUse());
 	if (path.isEmpty())
 		area->setMessage(text("Error.Download"));
 	else
@@ -337,16 +395,15 @@ void DropDock::onDownloadFailed(Downloader::Error error)
 
 void DropDock::open(const QString &path, MediaKind kind, const QString &name)
 {
-	pictureCheck->stop();
-	filePath = path;
-	fileName = name;
-	preview = kind == MediaKind::Image ? loadPreview(path) : QPixmap();
-
-	if (!overlay.prepare(path.toStdString(), kind, settings.loopVideos)) {
+	std::unique_ptr<Overlay> overlay = createOverlay();
+	if (!overlay->prepare(path.toStdString(), kind, settings.loopVideos)) {
 		refresh();
-		area->setMessage(text("Error.Open").arg(fileName));
+		area->setMessage(text("Error.Open").arg(name));
 		return;
 	}
+
+	retire(waiting);
+	waiting = {std::move(overlay), path, name, kind == MediaKind::Image ? loadPreview(path) : QPixmap()};
 
 	if (settings.instantLive)
 		goLive();
@@ -360,63 +417,98 @@ void DropDock::onClick()
 		// Bricht nur den Download ab, das laufende Bild bleibt.
 		downloader->abort();
 		refresh();
-	} else if (overlay.isLive()) {
-		clear();
-	} else if (overlay.isLoaded()) {
+	} else if (isWaiting()) {
 		goLive();
+	} else if (isLive()) {
+		clear();
 	}
 }
 
+// Erst das Neue zeigen, dann das Alte wegnehmen, damit keine Lücke entsteht.
 void DropDock::goLive()
 {
-	const bool ok = overlay.show();
-	if (!ok)
-		overlay.clear();
-	refresh();
+	if (!waiting.overlay->show()) {
+		const QString failed = waiting.name;
+		retire(waiting);
+		refresh();
+		area->setMessage(text("Error.Open").arg(failed));
+		return;
+	}
 
-	if (ok)
-		pictureCheck->start();
-	else
-		area->setMessage(text("Error.Open").arg(fileName));
+	retire(shown);
+	shown = std::move(waiting);
+	waiting = {};
+	refresh();
+	pictureChecks = 0;
+	pictureCheck->start();
 }
 
 void DropDock::clear()
 {
 	downloader->abort();
-	unload();
+	retire(waiting);
+	removeShown();
 }
 
-// Entfernt nur die Anzeige. Ein laufender Download geht weiter.
-void DropDock::unload()
+void DropDock::shutdown()
+{
+	clear();
+	retired.clear();
+	videoReset.Disconnect();
+}
+
+// Entfernt nur, was live ist. Wartendes und ein laufender Download bleiben.
+void DropDock::removeShown()
 {
 	pictureCheck->stop();
-	overlay.clear();
+	retire(shown);
 	refresh();
 	if (downloader->isActive())
 		onProgress(-1);
 }
 
-void DropDock::refresh()
+void DropDock::onEnded(const OBSWeakSource &ended)
 {
-	if (overlay.isLive()) {
-		area->setContent(DropArea::State::Live, fileName, preview);
-	} else if (overlay.isLoaded()) {
-		area->setContent(DropArea::State::Ready, fileName, preview);
-	} else {
-		preview = QPixmap();
-		area->setContent(DropArea::State::Empty, {}, {});
-	}
-}
-
-// Kaputte Dateien melden keinen Fehler, sie haben nur keine Bildgröße.
-void DropDock::checkPicture()
-{
-	if (!overlay.isLive() || overlay.hasPicture())
+	const bool live = shown.overlay && shown.overlay->isCurrent(ended);
+	if (!live && !(waiting.overlay && waiting.overlay->isCurrent(ended)))
 		return;
 
+	const Entry &entry = live ? shown : waiting;
+	const bool broken = !entry.overlay->couldOpen();
+	const QString name = entry.name;
+	if (live) {
+		removeShown();
+	} else if (broken) {
+		retire(waiting);
+		refresh();
+	}
+	if (broken)
+		area->setMessage(text("Error.Open").arg(name));
+}
+
+void DropDock::refresh()
+{
+	if (isWaiting())
+		area->setContent(isLive() ? DropArea::State::Next : DropArea::State::Ready, waiting.name, waiting.preview);
+	else if (isLive())
+		area->setContent(DropArea::State::Live, shown.name, shown.preview);
+	else
+		area->setContent(DropArea::State::Empty, {}, {});
+}
+
+// Kaputte Bilder melden keinen Fehler, sie haben nur keine Bildgröße.
+void DropDock::checkPicture()
+{
+	if (!isLive() || shown.overlay->hasPicture())
+		return;
+	if (shown.overlay->isVideo() && ++pictureChecks < VIDEO_PICTURE_CHECKS) {
+		pictureCheck->start();
+		return;
+	}
+
 	obs_log(LOG_WARNING, "file has no picture, removing overlay");
-	const QString failed = fileName;
-	unload();
+	const QString failed = shown.name;
+	removeShown();
 	area->setMessage(text("Error.Open").arg(failed));
 }
 
@@ -432,7 +524,7 @@ void DropDock::editPosition()
 
 	settings.rect = dialog.rect();
 	settings.save();
-	overlay.setRect(settings.rect);
+	applyRect();
 }
 
 void DropDock::editVolume()
@@ -445,7 +537,10 @@ void DropDock::editVolume()
 
 	settings.volumeDb = db;
 	settings.save();
-	overlay.setVolume(db);
+	for (Entry *entry : {&shown, &waiting}) {
+		if (entry->overlay)
+			entry->overlay->setVolume(db);
+	}
 	updateVolumeText();
 }
 
@@ -492,7 +587,10 @@ void DropDock::buildMenu(QMenu *menu)
 	connect(loop, &QAction::toggled, this, [this](bool on) {
 		settings.loopVideos = on;
 		settings.save();
-		overlay.setLoop(on);
+		for (Entry *entry : {&shown, &waiting}) {
+			if (entry->overlay)
+				entry->overlay->setLoop(on);
+		}
 	});
 
 	menu->addSeparator();
@@ -515,7 +613,10 @@ void DropDock::buildMenu(QMenu *menu)
 		connect(action, &QAction::triggered, this, [this, mode = mode] {
 			settings.audioMode = mode;
 			settings.save();
-			overlay.setAudioMode(mode);
+			for (Entry *entry : {&shown, &waiting}) {
+				if (entry->overlay)
+					entry->overlay->setAudioMode(mode);
+			}
 		});
 	}
 

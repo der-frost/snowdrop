@@ -56,9 +56,11 @@ public:
 
 private:
 	void showFrame(const QRectF &frame);
+	void fillFields(const QRectF &frame);
 	void readFields();
 
 	QSize canvas;
+	QSize wanted; // eingestellte Größe, auch wenn sie gerade nicht ganz passt
 	CanvasWidget *view;
 	QSpinBox *x;
 	QSpinBox *y;

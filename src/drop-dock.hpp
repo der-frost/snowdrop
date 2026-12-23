@@ -7,7 +7,11 @@
 
 #include <QPixmap>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
+
+#include <memory>
+#include <vector>
 
 class QAction;
 class QMimeData;
@@ -19,7 +23,8 @@ class DropArea : public QWidget {
 	Q_OBJECT
 
 public:
-	enum class State { Empty, Ready, Live };
+	// Next: Etwas ist live, und etwas Neues wartet auf die Freigabe.
+	enum class State { Empty, Ready, Live, Next };
 
 	explicit DropArea(QWidget *parent = nullptr);
 
@@ -34,6 +39,7 @@ signals:
 	void addressesDropped(const QStringList &urls);
 	void imageDropped(const QImage &image);
 	void clicked();
+	void rightClicked();
 
 protected:
 	void paintEvent(QPaintEvent *event) override;
@@ -50,7 +56,7 @@ private:
 	QString message;
 	QPixmap preview;
 	bool hovering = false;
-	bool pressed = false;
+	Qt::MouseButton pressed = Qt::NoButton;
 };
 
 class DropDock : public QWidget {
@@ -64,14 +70,30 @@ public:
 	static QString firstSupportedFile(const QMimeData *mime);
 	static bool isSupported(const QMimeData *mime);
 
-	// Nimmt alles vom Stream, z. B. beim Beenden von OBS.
+	// Entfernt alles, auch was noch wartet oder lädt.
 	void clear();
+	// Beim Beenden von OBS: entfernt alles und gibt es sofort frei.
+	void shutdown();
 
 	DropArea *dropArea() const { return area; }
-	const Overlay &currentOverlay() const { return overlay; }
+	bool isLive() const { return shown.overlay != nullptr; }
+	bool isWaiting() const { return waiting.overlay != nullptr; }
 	bool isLoading() const { return downloader->isActive(); }
 
 private:
+	struct Entry {
+		std::unique_ptr<Overlay> overlay;
+		QString path;
+		QString name;
+		QPixmap preview;
+	};
+
+	std::unique_ptr<Overlay> createOverlay();
+	void retire(Entry &entry);
+	void applyRect();
+	QStringList filesInUse() const;
+	void onEnded(const OBSWeakSource &ended);
+	void removeShown();
 	void openFile(const QString &path);
 	void openAddresses(const QStringList &urls);
 	void openImage(const QImage &image);
@@ -80,7 +102,6 @@ private:
 	void onDownloadFailed(Downloader::Error error);
 	void onClick();
 	void goLive();
-	void unload();
 	void refresh();
 	void checkPicture();
 	void editPosition();
@@ -91,14 +112,15 @@ private:
 	void buildMenu(class QMenu *menu);
 
 	Settings settings;
-	Overlay overlay;
+	Entry shown;   // auf dem Stream
+	Entry waiting; // wartet auf die Freigabe
+	std::vector<std::unique_ptr<Overlay>> retired;
+	OBSSignal videoReset;
 	DropArea *area;
 	QTimer *pictureCheck;
+	int pictureChecks = 0;
 	QAction *volumeAction = nullptr;
 	Downloader *downloader;
 	UpdateCheck *updates;
 	QPushButton *updateButton;
-	QString filePath;
-	QString fileName;
-	QPixmap preview;
 };

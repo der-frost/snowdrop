@@ -27,13 +27,11 @@ Overlay::Overlay(EndedCallback onEnded_) : onEnded(std::move(onEnded_)) {}
 
 Overlay::~Overlay()
 {
-	clear();
+	hide();
 }
 
 bool Overlay::prepare(const std::string &path, MediaKind kind_, bool loop)
 {
-	clear();
-
 	OBSDataAutoRelease settings = obs_data_create();
 	const char *id = nullptr;
 
@@ -70,8 +68,12 @@ bool Overlay::prepare(const std::string &path, MediaKind kind_, bool loop)
 	applyRect();
 	applyVolume();
 
-	if (kind == MediaKind::Video)
+	if (kind == MediaKind::Video) {
 		signal_handler_connect(obs_source_get_signal_handler(source), "media_ended", mediaEnded, this);
+		// Eine kaputte Datei kann schon vor dem Verbinden gescheitert sein.
+		if (obs_source_media_get_state(source) == OBS_MEDIA_STATE_ENDED && onEnded)
+			onEnded(OBSGetWeakRef(source));
+	}
 
 	return true;
 }
@@ -100,7 +102,7 @@ bool Overlay::show()
 	return true;
 }
 
-void Overlay::clear()
+void Overlay::hide()
 {
 	if (source && kind == MediaKind::Video)
 		signal_handler_disconnect(obs_source_get_signal_handler(source), "media_ended", mediaEnded, this);
@@ -117,10 +119,6 @@ void Overlay::clear()
 	}
 
 	channel = -1;
-	item = nullptr;
-	scene = nullptr;
-	source = nullptr;
-	kind = MediaKind::None;
 }
 
 void Overlay::setRect(const OverlayRect &rect_)
@@ -160,6 +158,12 @@ bool Overlay::isCurrent(const OBSWeakSource &weak) const
 bool Overlay::hasPicture() const
 {
 	return source && obs_source_get_width(source) > 0 && obs_source_get_height(source) > 0;
+}
+
+// Lässt sich eine Datei nicht öffnen, meldet OBS nur ein sofortiges Ende.
+bool Overlay::couldOpen() const
+{
+	return source && obs_source_media_get_duration(source) != 0;
 }
 
 void Overlay::applyRect()

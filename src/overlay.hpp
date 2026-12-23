@@ -1,4 +1,5 @@
-// Zeigt genau eine Datei (Bild oder Video) über allen Szenen an.
+// Zeigt genau eine Datei (Bild oder Video) über allen Szenen an. Für die
+// nächste Datei wird ein neues Overlay angelegt.
 // Nur libobs, kein Qt-Widget-Code.
 #pragma once
 
@@ -35,11 +36,12 @@ public:
 	Overlay(const Overlay &) = delete;
 	Overlay &operator=(const Overlay &) = delete;
 
-	// Lädt die Datei, zeigt sie aber noch nicht. Ersetzt eine vorhandene.
+	// Lädt die Datei, zeigt sie aber noch nicht. Nur einmal aufrufen.
 	bool prepare(const std::string &path, MediaKind kind, bool loop);
 	// Legt die vorbereitete Datei auf den Stream.
 	bool show();
-	void clear();
+	// Nimmt sie vom Stream, gibt sie aber noch nicht frei.
+	void hide();
 
 	void setRect(const OverlayRect &rect);
 	void setAudioMode(AudioMode mode);
@@ -47,10 +49,12 @@ public:
 	void setVolume(double db);
 	void setLoop(bool loop);
 
-	bool isLoaded() const { return source != nullptr; }
+	bool isVideo() const { return kind == MediaKind::Video; }
 	bool isLive() const { return channel >= 0; }
 	bool isCurrent(const OBSWeakSource &weak) const;
 	bool hasPicture() const;
+	// Nur bei Videos, sobald OBS das Ende gemeldet hat.
+	bool couldOpen() const;
 
 private:
 	static void mediaEnded(void *data, calldata_t *cd);

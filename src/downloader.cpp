@@ -4,8 +4,8 @@
 #include <plugin-support.h>
 #include <obs-module.h>
 
-#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QMimeData>
 #include <QRegularExpression>
 #include <QUrl>
@@ -16,6 +16,15 @@
 namespace {
 constexpr qint64 MAX_BYTES = 500LL * 1024 * 1024;
 constexpr int HEAD_BYTES = 32;
+constexpr const char *FOLDER_NAME = "snowdrop-";
+constexpr const char *LOCK_NAME = "snowdrop.lock";
+
+// Nur Dateien mit solchen Namen legt der Downloader an, nur die löscht er.
+bool isOwnFile(const QString &name)
+{
+	static const QRegularExpression pattern("^[0-9]+\\.[a-z0-9]+$");
+	return pattern.match(name).hasMatch();
+}
 
 bool isWebAddress(const QString &url)
 {
@@ -27,6 +36,7 @@ void add(QStringList &list, QString url)
 	url = url.trimmed();
 	if (url.startsWith("//"))
 		url.prepend("https:");
+	url.replace(' ', "%20");
 	if ((isWebAddress(url) || url.startsWith("data:image/", Qt::CaseInsensitive)) && !list.contains(url))
 		list.append(url);
 }
@@ -116,7 +126,7 @@ struct Downloader::Transfer {
 	}
 };
 
-Downloader::Downloader(QObject *parent) : QObject(parent), dir(QDir::tempPath() + "/snowdrop-XXXXXX") {}
+Downloader::Downloader(QObject *parent, const QString &root_) : QObject(parent), root(root_) {}
 
 Downloader::~Downloader()
 {
@@ -131,24 +141,24 @@ QStringList Downloader::candidates(const QMimeData *mime)
 		return list;
 
 	if (mime->hasHtml()) {
-		static const QRegularExpression source(R"(<(?:img|video|source)\b[^>]*?\ssrc\s*=\s*["']([^"']+)["'])",
-						       QRegularExpression::CaseInsensitiveOption);
+		// Werte in Anführungszeichen überspringen, darin darf auch > stehen.
+		static const QRegularExpression source(
+			R"re(<(?:img|video|source)\b(?>[^>"']|"[^"]*"|'[^']*')*?\ssrc\s*=\s*(?:"([^"]+)"|'([^']+)'))re",
+			QRegularExpression::CaseInsensitiveOption);
 		auto it = source.globalMatch(mime->html());
-		while (it.hasNext())
-			add(list, it.next().captured(1).replace("&amp;", "&"));
+		while (it.hasNext()) {
+			const QRegularExpressionMatch match = it.next();
+			add(list, (match.captured(1) + match.captured(2)).replace("&amp;", "&"));
+		}
 	}
 
 	for (const QUrl &url : mime->urls()) {
 		// Google-Bildersuche: Die Adresse des Bildes steckt im Link.
-		const QString original = QUrlQuery(url).queryItemValue("imgurl", QUrl::FullyDecoded);
-		if (!original.isEmpty())
-			list.prepend(original);
+		QStringList original;
+		add(original, QUrlQuery(url).queryItemValue("imgurl", QUrl::FullyDecoded));
+		list = original + list;
 		add(list, QString::fromUtf8(url.toEncoded()));
 	}
-
-	list.removeIf([](const QString &url) {
-		return !isWebAddress(url) && !url.startsWith("data:image/", Qt::CaseInsensitive);
-	});
 
 	// Manche Browser liefern nur Text.
 	if (list.isEmpty() && mime->hasText() && !mime->text().trimmed().contains(QRegularExpression("\\s")))
@@ -191,16 +201,16 @@ QString Downloader::detect(const QByteArray &head, MediaKind &kind)
 	return {};
 }
 
-void Downloader::start(const QStringList &urls, const QString &keep)
+void Downloader::start(const QStringList &urls, const QStringList &keep)
 {
 	abort();
 	reap(false);
-	cleanup(keep);
+	const QString base = prepareFolder(keep) ? nextBase() : QString();
 
 	auto job = std::make_shared<Job>();
 	current = job;
 	jobs.push_back(job);
-	job->thread = std::thread(&Downloader::work, this, job, urls, nextBase());
+	job->thread = std::thread(&Downloader::work, this, job, urls, base);
 }
 
 void Downloader::abort()
@@ -210,14 +220,21 @@ void Downloader::abort()
 	current = nullptr;
 }
 
-QString Downloader::saveImage(const QImage &image, const QString &keep)
+QString Downloader::saveImage(const QImage &image, const QStringList &keep)
 {
-	cleanup(keep);
-	const QString path = nextBase() + ".png";
-	return image.save(path, "PNG") ? path : QString();
+	if (!prepareFolder(keep))
+		return {};
+	QFile file(nextBase() + ".png");
+	// flush: Eine volle Platte fällt sonst erst beim Schließen auf.
+	if (file.open(QIODevice::WriteOnly) && image.save(&file, "PNG") && file.flush())
+		return file.fileName();
+	file.close();
+	file.remove();
+	return {};
 }
 
-// Läuft im eigenen Thread, damit OBS nicht stehen bleibt.
+// Läuft im eigenen Thread, damit OBS nicht stehen bleibt. Ohne base gibt es
+// keinen Ordner zum Speichern, dann kommt nur die Fehlermeldung.
 void Downloader::work(std::shared_ptr<Job> job, QStringList urls, QString base)
 {
 	Error error = Error::Network;
@@ -226,7 +243,7 @@ void Downloader::work(std::shared_ptr<Job> job, QStringList urls, QString base)
 	MediaKind kind = MediaKind::None;
 
 	for (const QString &url : urls) {
-		if (job->cancelled)
+		if (job->cancelled || base.isEmpty())
 			break;
 
 		Transfer transfer;
@@ -237,8 +254,10 @@ void Downloader::work(std::shared_ptr<Job> job, QStringList urls, QString base)
 			break;
 
 		const bool ok = fetch(*job, url, base, transfer);
+		// Eine volle Platte fällt manchmal erst hier auf.
+		const bool saved = transfer.file.flush() && transfer.file.size() == transfer.written;
 		transfer.file.close();
-		if (ok && !job->cancelled) {
+		if (ok && saved && !job->cancelled) {
 			path = base + "." + transfer.extension;
 			if (QFile::rename(base + ".part", path)) {
 				kind = transfer.kind;
@@ -253,7 +272,8 @@ void Downloader::work(std::shared_ptr<Job> job, QStringList urls, QString base)
 		if (url == urls.first())
 			error = transfer.error;
 	}
-	QFile::remove(base + ".part");
+	if (!base.isEmpty())
+		QFile::remove(base + ".part");
 
 	QMetaObject::invokeMethod(
 		this,
@@ -327,17 +347,64 @@ void Downloader::reap(bool wait)
 	}
 }
 
-void Downloader::cleanup(const QString &keep)
+void Downloader::removeLeftovers()
 {
-	const QDir folder(dir.path());
-	for (const QString &file : folder.entryList(QDir::Files)) {
-		const QString path = folder.filePath(file);
-		if (path != keep && !file.endsWith(".part"))
-			QFile::remove(path);
+	const QDir parent(root);
+	const auto folders = parent.entryInfoList({QString(FOLDER_NAME) + "*"}, QDir::Dirs | QDir::NoSymLinks);
+	for (const QFileInfo &info : folders) {
+		const QDir folder(info.filePath());
+		if (!folder.exists(LOCK_NAME))
+			continue;
+		// Klappt nur, wenn das OBS, dem der Ordner gehört, nicht mehr läuft.
+		QLockFile old(folder.filePath(LOCK_NAME));
+		old.setStaleLockTime(0);
+		if (!old.tryLock(0))
+			continue;
+		for (const QString &file : folder.entryList(QDir::Files)) {
+			if (isOwnFile(file))
+				QFile::remove(folder.filePath(file));
+		}
+		old.unlock();
+		// Entfernt nur einen leeren Ordner. Fremde Dateien bleiben liegen.
+		parent.rmdir(info.fileName());
 	}
+}
+
+bool Downloader::prepareFolder(const QStringList &keep)
+{
+	// Aufräumprogramme löschen den Ordner manchmal, während OBS läuft.
+	if (!dir || !QDir(dir->path()).exists()) {
+		lock.reset();
+		if (dir)
+			dir->setAutoRemove(false);
+		else
+			removeLeftovers();
+		dir = std::make_unique<QTemporaryDir>(root + "/" + FOLDER_NAME + "XXXXXX");
+		if (!dir->isValid()) {
+			obs_log(LOG_WARNING, "no temporary folder: %s", dir->errorString().toUtf8().constData());
+			dir.reset();
+			return false;
+		}
+		lock = std::make_unique<QLockFile>(dir->filePath(LOCK_NAME));
+		lock->setStaleLockTime(0);
+		lock->tryLock(0);
+	}
+
+	// Ein leerer Pfad wäre der Arbeitsordner von OBS, dort nie löschen.
+	const QString path = dir->path();
+	if (path.isEmpty())
+		return false;
+
+	const QDir folder(path);
+	for (const QString &file : folder.entryList(QDir::Files)) {
+		const QString old = folder.filePath(file);
+		if (isOwnFile(file) && !file.endsWith(".part") && !keep.contains(old))
+			QFile::remove(old);
+	}
+	return true;
 }
 
 QString Downloader::nextBase()
 {
-	return dir.filePath(QString::number(++counter));
+	return dir->filePath(QString::number(++counter));
 }

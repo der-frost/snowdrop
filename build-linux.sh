@@ -7,7 +7,7 @@
 # Ein Bau läuft nur auf Systemen mit mindestens so neuem Qt und glibc.
 set -euo pipefail
 root=$(cd "$(dirname "$0")" && pwd)
-work=${SNOWDROP_BUILD_DIR:-$HOME/.cache/snowdrop-build}
+work=${SNOWDROP_BUILD_DIR:-$HOME/.cache}/snowdrop-build
 version=$(sed -n 's/.*"version": "\([0-9]*\.[0-9]*\.[0-9]*\)",*$/\1/p' "$root/buildspec.json" | tail -n 1)
 system=$(. /etc/os-release && echo "$ID")
 mode=${1:-}

@@ -41,8 +41,10 @@ void onFrontendEvent(enum obs_frontend_event event, void *)
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP:
 	case OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN:
-	case OBS_FRONTEND_EVENT_EXIT:
 		dock->clear();
+		break;
+	case OBS_FRONTEND_EVENT_EXIT:
+		dock->shutdown();
 		break;
 	default:
 		break;
