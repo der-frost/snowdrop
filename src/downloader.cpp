@@ -19,6 +19,8 @@
 
 namespace {
 constexpr qint64 MAX_BYTES = 500LL * 1024 * 1024;
+// In Webseiten eingebettete Bilder, als Text in Base64: etwa 50 MB
+constexpr qsizetype MAX_EMBEDDED_CHARS = 70 * 1024 * 1024;
 constexpr int HEAD_BYTES = 32;
 // Eine Webseite könnte Tausende Adressen unterschieben.
 constexpr int MAX_ADDRESSES = 10;
@@ -351,6 +353,9 @@ void Downloader::work(std::shared_ptr<Job> job, QStringList urls, QString base)
 bool Downloader::fetch(Job &job, const QString &url, const QString &, Transfer &transfer)
 {
 	if (url.startsWith("data:", Qt::CaseInsensitive)) {
+		// Vor dem Umwandeln prüfen, denn das braucht ein Vielfaches an Speicher.
+		if (url.size() > MAX_EMBEDDED_CHARS)
+			return false;
 		const int comma = (int)url.indexOf(',');
 		if (comma < 0 || !url.left(comma).endsWith(";base64", Qt::CaseInsensitive)) {
 			transfer.error = Error::NotMedia;
