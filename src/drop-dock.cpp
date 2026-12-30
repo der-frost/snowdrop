@@ -6,6 +6,7 @@
 
 #include <QActionGroup>
 #include <QDesktopServices>
+#include <QDir>
 #include <QDragEnterEvent>
 #include <QFileInfo>
 #include <QImageReader>
@@ -25,6 +26,7 @@
 
 namespace {
 constexpr int PREVIEW_SIZE = 480;
+constexpr qint64 MAX_WEB_PIXELS = 100'000'000;
 constexpr int PICTURE_CHECK_MS = 3000;
 constexpr int VIDEO_PICTURE_CHECKS = 7; // Videos von langsamen Laufwerken brauchen länger
 constexpr int RELEASE_DELAY_MS = 1000;
@@ -43,6 +45,37 @@ QPixmap loadPreview(const QString &path)
 	if (size.isValid() && (size.width() > PREVIEW_SIZE || size.height() > PREVIEW_SIZE))
 		reader.setScaledSize(size.scaled(PREVIEW_SIZE, PREVIEW_SIZE, Qt::KeepAspectRatio));
 	return QPixmap::fromImageReader(&reader);
+}
+
+// Ein kleiner Download kann ein Bild enthalten, das beim Öffnen mehrere
+// Gigabyte Speicher belegt.
+bool hasTooManyPixels(const QString &path)
+{
+	const QSize size = QImageReader(path).size();
+	return size.isValid() && (qint64)size.width() * size.height() > MAX_WEB_PIXELS;
+}
+
+bool isFromBrowser(const QMimeData *mime)
+{
+	if (mime->hasHtml())
+		return true;
+	for (const QString &format : mime->formats()) {
+		if (format.contains("UniformResourceLocator") || format.contains("x-moz-url"))
+			return true;
+	}
+	return false;
+}
+
+// Webseiten können Links wie file://fremder-rechner/bild.png unterschieben.
+// Schon die Frage, ob es die Datei gibt, würde Windows dort anmelden.
+bool isNetworkPath(const QString &path)
+{
+	const QString clean = QDir::fromNativeSeparators(path);
+#ifdef _WIN32
+	return clean.size() < 3 || !clean.at(0).isLetter() || clean.at(1) != ':' || clean.at(2) != '/';
+#else
+	return clean.startsWith("//");
+#endif
 }
 } // namespace
 
@@ -65,6 +98,12 @@ void DropArea::setContent(State state_, const QString &name_, const QPixmap &pre
 	message.clear();
 	setCursor(state == State::Empty ? Qt::ArrowCursor : Qt::PointingHandCursor);
 	setToolTip(state == State::Empty ? QString() : text("Dock.Clear"));
+	update();
+}
+
+void DropArea::setPreview(const QPixmap &preview_)
+{
+	preview = preview_;
 	update();
 }
 
@@ -220,7 +259,8 @@ DropDock::DropDock(QWidget *parent)
 
 	downloader = new Downloader(this);
 	connect(downloader, &Downloader::progress, this, &DropDock::onProgress);
-	connect(downloader, &Downloader::finished, this, &DropDock::open);
+	connect(downloader, &Downloader::finished, this,
+		[this](const QString &path, MediaKind kind, const QString &name) { open(path, kind, name, true); });
 	connect(downloader, &Downloader::failed, this, &DropDock::onDownloadFailed);
 	connect(area, &DropArea::clicked, this, &DropDock::onClick);
 	connect(area, &DropArea::rightClicked, this, &DropDock::clear);
@@ -334,10 +374,13 @@ QString DropDock::firstSupportedFile(const QMimeData *mime)
 	if (!mime || !mime->hasUrls())
 		return {};
 
+	const bool fromBrowser = isFromBrowser(mime);
 	for (const QUrl &url : mime->urls()) {
 		if (!url.isLocalFile())
 			continue;
 		const QString path = url.toLocalFile();
+		if (fromBrowser && isNetworkPath(path))
+			continue;
 		if (kindOf(path) != MediaKind::None && QFileInfo(path).isFile())
 			return path;
 	}
@@ -353,7 +396,7 @@ bool DropDock::isSupported(const QMimeData *mime)
 void DropDock::openFile(const QString &path)
 {
 	downloader->abort();
-	open(path, kindOf(path), QFileInfo(path).fileName());
+	open(path, kindOf(path), QFileInfo(path).fileName(), false);
 }
 
 // Was gerade live ist, bleibt stehen, bis der Download fertig ist.
@@ -370,7 +413,7 @@ void DropDock::openImage(const QImage &image)
 	if (path.isEmpty())
 		area->setMessage(text("Error.Download"));
 	else
-		open(path, MediaKind::Image, text("Browser.Image"));
+		open(path, MediaKind::Image, text("Browser.Image"), true);
 }
 
 void DropDock::onProgress(int percent)
@@ -393,10 +436,11 @@ void DropDock::onDownloadFailed(Downloader::Error error)
 	}
 }
 
-void DropDock::open(const QString &path, MediaKind kind, const QString &name)
+void DropDock::open(const QString &path, MediaKind kind, const QString &name, bool fromWeb)
 {
+	const bool refused = fromWeb && kind == MediaKind::Image && hasTooManyPixels(path);
 	std::unique_ptr<Overlay> overlay = createOverlay();
-	if (!overlay->prepare(path.toStdString(), kind, settings.loopVideos)) {
+	if (refused || !overlay->prepare(path.toStdString(), kind, settings.loopVideos, fromWeb)) {
 		refresh();
 		area->setMessage(text("Error.Open").arg(name));
 		return;
@@ -405,10 +449,12 @@ void DropDock::open(const QString &path, MediaKind kind, const QString &name)
 	retire(waiting);
 	waiting = {std::move(overlay), path, name, kind == MediaKind::Image ? loadPreview(path) : QPixmap()};
 
-	if (settings.instantLive)
+	if (settings.instantLive) {
 		goLive();
-	else
+	} else {
 		refresh();
+		searchPreview(waiting);
+	}
 }
 
 void DropDock::onClick()
@@ -439,6 +485,8 @@ void DropDock::goLive()
 	shown = std::move(waiting);
 	waiting = {};
 	refresh();
+	if (!shown.search && shown.preview.isNull())
+		searchPreview(shown);
 	pictureChecks = 0;
 	pictureCheck->start();
 }
@@ -494,6 +542,33 @@ void DropDock::refresh()
 		area->setContent(DropArea::State::Live, shown.name, shown.preview);
 	else
 		area->setContent(DropArea::State::Empty, {}, {});
+}
+
+void DropDock::searchPreview(Entry &entry)
+{
+	const OBSSource video = entry.overlay->previewSource();
+	if (!video)
+		return;
+
+	const int id = ++lastSearch;
+	entry.searchId = id;
+	entry.search = std::make_unique<VideoPreview>(video, PREVIEW_SIZE, [this, id](const QImage &image) {
+		// Kommt aus dem Grafik-Thread, deshalb in den UI-Thread wechseln.
+		QMetaObject::invokeMethod(this, [this, id, image] { showPreview(id, image); }, Qt::QueuedConnection);
+	});
+}
+
+void DropDock::showPreview(int searchId, const QImage &image)
+{
+	for (Entry *entry : {&shown, &waiting}) {
+		// Das Video kann inzwischen schon ersetzt oder entfernt sein.
+		if (!entry->search || entry->searchId != searchId)
+			continue;
+		entry->search.reset();
+		entry->preview = QPixmap::fromImage(image);
+	}
+	// Nicht refresh: Das würde eine Meldung oder Ladeanzeige löschen.
+	area->setPreview(isWaiting() ? waiting.preview : shown.preview);
 }
 
 // Kaputte Bilder melden keinen Fehler, sie haben nur keine Bildgröße.

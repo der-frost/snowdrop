@@ -13,9 +13,15 @@
 
 #include <cstring>
 
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+
 namespace {
 constexpr qint64 MAX_BYTES = 500LL * 1024 * 1024;
 constexpr int HEAD_BYTES = 32;
+// Eine Webseite könnte Tausende Adressen unterschieben.
+constexpr int MAX_ADDRESSES = 10;
 constexpr const char *FOLDER_NAME = "snowdrop-";
 constexpr const char *LOCK_NAME = "snowdrop.lock";
 
@@ -39,6 +45,56 @@ void add(QStringList &list, QString url)
 	url.replace(' ', "%20");
 	if ((isWebAddress(url) || url.startsWith("data:image/", Qt::CaseInsensitive)) && !list.contains(url))
 		list.append(url);
+}
+
+// Setzt pos hinter den Namen des nächsten Tags mit einem Bild oder Video. Hier
+// und in takeSource wird jedes Zeichen nur einmal gelesen: Suchausdrücke
+// brauchen bei bösartigem HTML zu lange.
+bool findTag(const QString &html, qsizetype &pos)
+{
+	while ((pos = html.indexOf('<', pos)) >= 0) {
+		pos++;
+		for (const char *name : {"img", "video", "source"}) {
+			const qsizetype end = pos + (qsizetype)strlen(name);
+			if (end < html.size() && html.at(end).isSpace() &&
+			    QStringView(html).mid(pos, end - pos).compare(QLatin1String(name), Qt::CaseInsensitive) == 0) {
+				pos = end;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// Liefert src="…" des Tags, in dem pos steht, und setzt pos dahinter.
+QString takeSource(const QString &html, qsizetype &pos)
+{
+	const auto skipSpaces = [&html](qsizetype i) {
+		while (i < html.size() && html.at(i).isSpace())
+			i++;
+		return i;
+	};
+
+	while (pos < html.size() && html.at(pos) != '>') {
+		const QChar c = html.at(pos++);
+		if (c == '"' || c == '\'') {
+			// Werte überspringen, darin darf auch > stehen.
+			const qsizetype end = html.indexOf(c, pos);
+			pos = end < 0 ? html.size() : end + 1;
+		} else if (c.isSpace() && QStringView(html).mid(pos, 3).compare(QLatin1String("src"), Qt::CaseInsensitive) == 0) {
+			pos = skipSpaces(pos + 3);
+			if (pos >= html.size() || html.at(pos) != '=')
+				continue;
+			pos = skipSpaces(pos + 1);
+			if (pos >= html.size() || (html.at(pos) != '"' && html.at(pos) != '\''))
+				continue;
+			const qsizetype begin = pos + 1;
+			const qsizetype end = html.indexOf(html.at(pos), begin);
+			pos = end < 0 ? html.size() : end + 1;
+			return end < 0 ? QString() : html.mid(begin, end - begin);
+		}
+	}
+	return {};
 }
 
 QString displayName(const QString &url)
@@ -141,18 +197,13 @@ QStringList Downloader::candidates(const QMimeData *mime)
 		return list;
 
 	if (mime->hasHtml()) {
-		// Werte in Anführungszeichen überspringen, darin darf auch > stehen.
-		static const QRegularExpression source(
-			R"re(<(?:img|video|source)\b(?>[^>"']|"[^"]*"|'[^']*')*?\ssrc\s*=\s*(?:"([^"]+)"|'([^']+)'))re",
-			QRegularExpression::CaseInsensitiveOption);
-		auto it = source.globalMatch(mime->html());
-		while (it.hasNext()) {
-			const QRegularExpressionMatch match = it.next();
-			add(list, (match.captured(1) + match.captured(2)).replace("&amp;", "&"));
-		}
+		const QString html = mime->html();
+		qsizetype pos = 0;
+		while (list.size() < MAX_ADDRESSES && findTag(html, pos))
+			add(list, takeSource(html, pos).replace("&amp;", "&"));
 	}
 
-	for (const QUrl &url : mime->urls()) {
+	for (const QUrl &url : mime->urls().mid(0, MAX_ADDRESSES)) {
 		// Google-Bildersuche: Die Adresse des Bildes steckt im Link.
 		QStringList original;
 		add(original, QUrlQuery(url).queryItemValue("imgurl", QUrl::FullyDecoded));
@@ -172,22 +223,29 @@ QString Downloader::detect(const QByteArray &head, MediaKind &kind)
 		return head.size() >= pos + size && memcmp(head.constData() + pos, text, (size_t)size) == 0;
 	};
 
-	kind = MediaKind::Image;
-	if (at(0, "\x89PNG\r\n\x1a\n", 8))
-		return "png";
-	if (at(0, "\xFF\xD8\xFF", 3))
-		return "jpg";
-	if (at(0, "GIF8", 4))
-		return "gif";
-	if (at(0, "RIFF", 4) && at(8, "WEBP", 4))
-		return "webp";
-	if (at(0, "BM", 2) && at(6, "\0\0\0\0", 4))
-		return "bmp";
-	if (at(4, "ftypavif", 8))
-		return "avif";
+	// Abspiellisten sind Text und könnten sich mit einem falschen Anfang
+	// tarnen, um auf andere Dateien zu verweisen. Echte Bilder haben immer ein
+	// Nullbyte am Anfang, dort hört FFmpeg auf, nach Text zu suchen.
+	const bool binary = head.left(HEAD_BYTES).contains('\0');
+
+	kind = binary ? MediaKind::Image : MediaKind::None;
+	if (binary) {
+		if (at(0, "\x89PNG\r\n\x1a\n", 8))
+			return "png";
+		if (at(0, "\xFF\xD8\xFF", 3))
+			return "jpg";
+		if (at(0, "GIF8", 4))
+			return "gif";
+		if (at(0, "RIFF", 4) && at(8, "WEBP", 4))
+			return "webp";
+		if (at(0, "BM", 2) && at(6, "\0\0\0\0", 4))
+			return "bmp";
+		if (at(0, "\0", 1) && at(4, "ftypavif", 8))
+			return "avif";
+	}
 
 	kind = MediaKind::Video;
-	if (at(4, "ftyp", 4) && !at(8, "hei", 3) && !at(8, "hev", 3) && !at(8, "mif1", 4) && !at(8, "msf1", 4) &&
+	if (at(0, "\0", 1) && at(4, "ftyp", 4) && !at(8, "hei", 3) && !at(8, "hev", 3) && !at(8, "mif1", 4) && !at(8, "msf1", 4) &&
 	    !at(8, "avi", 3) && !at(8, "M4A", 3))
 		return "mp4";
 	if (at(0, "\x1A\x45\xDF\xA3", 4))
@@ -355,6 +413,11 @@ void Downloader::removeLeftovers()
 		const QDir folder(info.filePath());
 		if (!folder.exists(LOCK_NAME))
 			continue;
+#ifndef _WIN32
+		// Den Ordner für temporäre Dateien teilen sich dort alle Benutzer.
+		if (info.ownerId() != geteuid())
+			continue;
+#endif
 		// Klappt nur, wenn das OBS, dem der Ordner gehört, nicht mehr läuft.
 		QLockFile old(folder.filePath(LOCK_NAME));
 		old.setStaleLockTime(0);

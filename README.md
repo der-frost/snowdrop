@@ -12,6 +12,7 @@ Ein kleines Dock für OBS Studio. Bild oder Video draufziehen, und es ist sofort
 - Position und Größe einmal festlegen, danach gelten sie immer
 - Sofort live, oder auf Wunsch erst nach einem Klick. Bis dahin bleibt stehen, was gerade läuft
 - Klick entfernt, Rechtsklick entfernt auch, was noch wartet
+- Vorschaubild im Dock, auch bei Videos
 - Videos verschwinden am Ende von selbst oder laufen in Schleife
 - Videos bekommen einen eigenen Kanal im Audiomixer, solange sie laufen, mit einstellbarer Standard-Lautstärke
 - Hinweis im Dock, wenn es eine neue Version gibt. Dafür fragt das Plugin beim Start von OBS einmal bei GitHub nach, das lässt sich in den Einstellungen abschalten
@@ -68,6 +69,7 @@ A small dock for OBS Studio. Drop an image or video on it and it is on stream ri
 - Position and size are set once and then always apply
 - Goes live immediately, or only after a click if you prefer. Until then, whatever is live stays
 - Click removes it, right-click also removes what is still waiting
+- Preview picture in the dock, for videos too
 - Videos disappear when they end, or loop
 - Videos get their own channel in the audio mixer while they play, with an adjustable default volume
 - A note in the dock when there is a new version. For this the plugin asks GitHub once when OBS starts, you can turn it off in the settings

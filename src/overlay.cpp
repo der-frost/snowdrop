@@ -12,6 +12,10 @@ constexpr int HIGHEST_CHANNEL = MAX_CHANNELS - 1;
 constexpr int LOWEST_CHANNEL = 10;
 constexpr uint32_t ALL_MIXERS = 0x3F;
 
+// Abspiellisten wie DASH oder HLS können auf andere Dateien des Rechners
+// verweisen. Heruntergeladenes darf nur ein echtes Video sein.
+constexpr const char *WEB_FORMATS = "format_whitelist=mov,matroska,avi,flv";
+
 int findFreeChannel()
 {
 	for (int i = HIGHEST_CHANNEL; i >= LOWEST_CHANNEL; i--) {
@@ -30,7 +34,7 @@ Overlay::~Overlay()
 	hide();
 }
 
-bool Overlay::prepare(const std::string &path, MediaKind kind_, bool loop)
+bool Overlay::prepare(const std::string &path, MediaKind kind_, bool loop, bool fromWeb)
 {
 	OBSDataAutoRelease settings = obs_data_create();
 	const char *id = nullptr;
@@ -45,6 +49,8 @@ bool Overlay::prepare(const std::string &path, MediaKind kind_, bool loop)
 		obs_data_set_bool(settings, "looping", loop);
 		obs_data_set_bool(settings, "restart_on_activate", true);
 		obs_data_set_bool(settings, "clear_on_media_end", true);
+		if (fromWeb)
+			obs_data_set_string(settings, "ffmpeg_options", WEB_FORMATS);
 	} else {
 		return false;
 	}
@@ -164,6 +170,33 @@ bool Overlay::hasPicture() const
 bool Overlay::couldOpen() const
 {
 	return source && obs_source_media_get_duration(source) != 0;
+}
+
+// Live reicht das laufende Video. Sonst spielt eine zweite, stumme Kopie den
+// Anfang ab, damit das wartende Video beim Klick von vorne beginnt.
+OBSSource Overlay::previewSource() const
+{
+	if (!source || kind != MediaKind::Video)
+		return nullptr;
+	if (isLive())
+		return source.Get();
+
+	OBSDataAutoRelease original = obs_source_get_settings(source);
+	OBSDataAutoRelease settings = obs_data_create();
+	obs_data_set_bool(settings, "is_local_file", true);
+	for (const char *key : {"local_file", "ffmpeg_options"})
+		obs_data_set_string(settings, key, obs_data_get_string(original, key));
+	// Läuft sofort los, auch ohne auf dem Stream zu sein.
+	obs_data_set_bool(settings, "restart_on_activate", false);
+	// Bei ganz kurzen Videos bleibt das letzte Bild stehen.
+	obs_data_set_bool(settings, "clear_on_media_end", false);
+
+	OBSSourceAutoRelease copy = obs_source_create_private("ffmpeg_source", "snowdrop preview", settings);
+	if (copy) {
+		obs_source_set_audio_mixers(copy, 0);
+		obs_source_set_muted(copy, true);
+	}
+	return copy.Get();
 }
 
 void Overlay::applyRect()

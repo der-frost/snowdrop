@@ -4,6 +4,7 @@
 #include "overlay.hpp"
 #include "settings.hpp"
 #include "update-check.hpp"
+#include "video-preview.hpp"
 
 #include <QPixmap>
 #include <QString>
@@ -29,6 +30,7 @@ public:
 	explicit DropArea(QWidget *parent = nullptr);
 
 	void setContent(State state, const QString &name, const QPixmap &preview);
+	void setPreview(const QPixmap &preview);
 	void setMessage(const QString &message);
 	const QString &currentMessage() const { return message; }
 
@@ -86,6 +88,8 @@ private:
 		QString path;
 		QString name;
 		QPixmap preview;
+		std::unique_ptr<VideoPreview> search; // sucht noch nach einem Bild
+		int searchId = 0;
 	};
 
 	std::unique_ptr<Overlay> createOverlay();
@@ -97,12 +101,14 @@ private:
 	void openFile(const QString &path);
 	void openAddresses(const QStringList &urls);
 	void openImage(const QImage &image);
-	void open(const QString &path, MediaKind kind, const QString &name);
+	void open(const QString &path, MediaKind kind, const QString &name, bool fromWeb);
 	void onProgress(int percent);
 	void onDownloadFailed(Downloader::Error error);
 	void onClick();
 	void goLive();
 	void refresh();
+	void searchPreview(Entry &entry);
+	void showPreview(int searchId, const QImage &image);
 	void checkPicture();
 	void editPosition();
 	void editVolume();
@@ -114,6 +120,7 @@ private:
 	Settings settings;
 	Entry shown;   // auf dem Stream
 	Entry waiting; // wartet auf die Freigabe
+	int lastSearch = 0;
 	std::vector<std::unique_ptr<Overlay>> retired;
 	OBSSignal videoReset;
 	DropArea *area;

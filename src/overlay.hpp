@@ -37,7 +37,8 @@ public:
 	Overlay &operator=(const Overlay &) = delete;
 
 	// Lädt die Datei, zeigt sie aber noch nicht. Nur einmal aufrufen.
-	bool prepare(const std::string &path, MediaKind kind, bool loop);
+	// fromWeb: heruntergeladen, also mit Vorsicht zu öffnen.
+	bool prepare(const std::string &path, MediaKind kind, bool loop, bool fromWeb);
 	// Legt die vorbereitete Datei auf den Stream.
 	bool show();
 	// Nimmt sie vom Stream, gibt sie aber noch nicht frei.
@@ -55,6 +56,8 @@ public:
 	bool hasPicture() const;
 	// Nur bei Videos, sobald OBS das Ende gemeldet hat.
 	bool couldOpen() const;
+	// Das Video, in dem nach einem Bild für die Vorschau gesucht wird.
+	OBSSource previewSource() const;
 
 private:
 	static void mediaEnded(void *data, calldata_t *cd);

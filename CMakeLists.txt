@@ -49,6 +49,8 @@ target_sources(
     src/settings.hpp
     src/update-check.cpp
     src/update-check.hpp
+    src/video-preview.cpp
+    src/video-preview.hpp
 )
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
