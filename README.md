@@ -30,7 +30,7 @@ Wenn etwas nicht geht: speichern und die Datei reinziehen. Für YouTube nimmst d
 
 ## Einrichten
 
-Du brauchst OBS Studio 33.0.1 oder neuer.
+Du brauchst OBS Studio 33.0.0 oder neuer.
 
 **Windows:** ZIP entpacken und den Ordner `snowdrop` nach `C:\ProgramData\obs-studio\plugins` verschieben. OBS nicht als Administrator starten, sonst blockiert Windows das Reinziehen.
 
@@ -87,7 +87,7 @@ If something does not work, save it and drop the file. For YouTube, use a browse
 
 ### Install
 
-Needs OBS Studio 33.0.1 or newer.
+Needs OBS Studio 33.0.0 or newer.
 
 **Windows:** Unzip and move the folder `snowdrop` to `C:\ProgramData\obs-studio\plugins`. Do not run OBS as administrator, Windows blocks drag and drop then.
 
